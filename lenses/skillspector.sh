@@ -26,13 +26,13 @@ PROJECT_ROOTS="${HONEY_PROJECT_ROOTS:-$DEFAULT_PROJ_ROOTS}"
 CACHE_DIR="$HONEY/state/skillspector-cache"
 
 emit() {  # emit STATUS TOTAL BY_SEV_JSON FINDINGS_JSON NOTE
-  jq -n \
+  printf '%s' "$4" | jq \
     --arg lens "skillspector" \
     --arg tv "${SS_VERSION:-unknown}" \
     --arg status "$1" --argjson total "$2" \
-    --argjson by_sev "$3" --argjson findings "$4" --arg note "$5" \
+    --argjson by_sev "$3" --arg note "$5" \
     '{lens:$lens, tool_version:$tv, status:$status, findings_total:$total,
-      findings_by_severity:$by_sev, findings:$findings, note:$note}' >"$OUT"
+      findings_by_severity:$by_sev, findings:., note:$note}' >"$OUT"
 }
 
 if ! command -v skillspector >/dev/null 2>&1; then
@@ -69,6 +69,8 @@ jobs = max(1, int(sys.argv[8]) if sys.argv[8].isdigit() else 4)
 SKIP_DIRS = {
     "node_modules", ".git", "vendor", ".pnpm", ".venv", "venv",
     "cache", "Cache", "CachedData", "worktrees", "worktrees-producer",
+    ".tmp", ".trash", "brain", "extensions", "bundled-marketplaces",
+    ".system_generated",
 }
 
 skills = set()
@@ -159,6 +161,10 @@ def scan_one(item):
             return dh, None, "schema_drift", sample_dir
         with open(cf, "w", encoding="utf-8") as f:
             json.dump(doc, f)
+        try:
+            os.remove(out_f)
+        except OSError:
+            pass
         return dh, doc, None, sample_dir
     except Exception as e:
         return dh, None, str(e), sample_dir
@@ -247,6 +253,9 @@ elif [ "$TOTAL" -gt 0 ]; then
   emit "exposed" "$TOTAL" "$BY_SEV" "$FINDINGS" "$NOTE"
 else
   emit "clean" 0 '{}' '[]' "$NOTE"
+fi
+if [ "$ERRORS" -eq 0 ] && [ "$SDRIFT" -eq 0 ]; then
+  rm -rf "$work"
 fi
 echo "lens skillspector: $TOTAL finding(s) across $TOT_SKILLS skill(s) ($UNIQ unique, $HITS cached) -> $OUT"
 exit 0

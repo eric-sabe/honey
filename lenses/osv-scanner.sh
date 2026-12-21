@@ -23,11 +23,11 @@ DEFAULT_ROOTS="$HOME/git:$HOME/code:$HOME/Developer:$HOME/src"
 PROJECT_ROOTS="${HONEY_PROJECT_ROOTS:-$DEFAULT_ROOTS}"
 
 emit() {  # STATUS TOTAL BY_SEV FINDINGS NOTE
-  jq -n --arg lens "osv-scanner" --arg tv "${OSV_VERSION:-unknown}" \
+  printf '%s' "$4" | jq --arg lens "osv-scanner" --arg tv "${OSV_VERSION:-unknown}" \
     --arg status "$1" --argjson total "$2" --argjson by_sev "$3" \
-    --argjson findings "$4" --arg note "$5" \
+    --arg note "$5" \
     '{lens:$lens,tool_version:$tv,status:$status,findings_total:$total,
-      findings_by_severity:$by_sev,findings:$findings,note:$note}' >"$OUT"
+      findings_by_severity:$by_sev,findings:.,note:$note}' >"$OUT"
 }
 
 if ! command -v osv-scanner >/dev/null 2>&1; then
@@ -276,5 +276,6 @@ NOTE="scanned ${#roots[@]} project root(s); KEV=$KEV_CNT CVEs; MAL-* elevated"
 
 if [ "$TOTAL" -gt 0 ]; then emit "exposed" "$TOTAL" "$BY_SEV" "$FINDINGS" "$NOTE"
 else emit "clean" 0 '{}' '[]' "$NOTE"; fi
+rm -rf "$work"
 echo "lens osv-scanner: $TOTAL finding(s) across ${#roots[@]} root(s) -> $OUT"
 exit 0

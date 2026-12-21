@@ -20,11 +20,11 @@ HONEY="${HONEY:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 [ -f "$HONEY/lib/load-config.sh" ] && . "$HONEY/lib/load-config.sh"
 
 emit() {  # STATUS TOTAL BY_SEV FINDINGS NOTE
-  jq -n --arg lens "gitleaks" --arg tv "${GL_VERSION:-unknown}" \
+  printf '%s' "$4" | jq --arg lens "gitleaks" --arg tv "${GL_VERSION:-unknown}" \
     --arg status "$1" --argjson total "$2" --argjson by_sev "$3" \
-    --argjson findings "$4" --arg note "$5" \
+    --arg note "$5" \
     '{lens:$lens,tool_version:$tv,status:$status,findings_total:$total,
-      findings_by_severity:$by_sev,findings:$findings,note:$note}' >"$OUT"
+      findings_by_severity:$by_sev,findings:.,note:$note}' >"$OUT"
 }
 
 if ! command -v gitleaks >/dev/null 2>&1; then
@@ -199,5 +199,7 @@ NOTE="scanned $SCANNED target(s) (dotfiles=$SCAN_DOTFILES + active repos; raw se
 if [ "$ERRORS" -gt 0 ] && [ "$TOTAL" -eq 0 ]; then emit "scan_error" 0 '{}' '[]' "$NOTE"
 elif [ "$TOTAL" -gt 0 ]; then emit "exposed" "$TOTAL" "$BY_SEV" "$FINDINGS" "$NOTE"
 else emit "clean" 0 '{}' '[]' "$NOTE"; fi
+rm -f "$work"/*.json
+[ "$ERRORS" -eq 0 ] && rm -rf "$work"
 echo "lens gitleaks: $TOTAL finding(s) across $SCANNED target(s) -> $OUT"
 exit 0

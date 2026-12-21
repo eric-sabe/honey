@@ -29,11 +29,11 @@ HONEY="${HONEY:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 [ -f "$HONEY/lib/load-config.sh" ] && . "$HONEY/lib/load-config.sh"
 
 emit() {  # emit STATUS TOTAL BY_SEV_JSON FINDINGS_JSON NOTE
-  jq -n --arg lens "smuggle" --arg tv "${SMUGGLE_VERSION:-1}" \
+  printf '%s' "$4" | jq --arg lens "smuggle" --arg tv "${SMUGGLE_VERSION:-1}" \
     --arg status "$1" --argjson total "$2" --argjson by_sev "$3" \
-    --argjson findings "$4" --arg note "$5" \
+    --arg note "$5" \
     '{lens:$lens, tool_version:$tv, status:$status, findings_total:$total,
-      findings_by_severity:$by_sev, findings:$findings, note:$note}' >"$OUT"
+      findings_by_severity:$by_sev, findings:., note:$note}' >"$OUT"
 }
 
 if ! command -v perl >/dev/null 2>&1; then
@@ -46,7 +46,7 @@ fi
 # plus any MCP manifests. Text-ish files only; skip the run/vendor noise.
 DEFAULT_ROOTS="$HOME/.claude/skills:$HOME/.claude/plugins:$HOME/.claude/scheduled-tasks:$HOME/.config/claude/skills:$HOME/.agents:$HOME/.gemini:$HOME/.codex:$HOME/.cursor"
 ROOTS="${HONEY_SKILL_ROOTS:-$DEFAULT_ROOTS}"
-EXCLUDE_RE="${HONEY_SMUGGLE_EXCLUDE:-/node_modules/|/\.git/|/vendor/|/\.pnpm/|/builtin/skills/}"
+EXCLUDE_RE="${HONEY_SMUGGLE_EXCLUDE:-/node_modules/|/\.git/|/vendor/|/\.pnpm/|/builtin/skills/|/\.tmp/|/\.trash/|/brain/|/extensions/|/worktrees/|/worktrees-producer/|/\.system_generated/|/bundled-marketplaces/}"
 
 # Collect candidate files (portable; NUL-delimited; prune heavy dirs early).
 files_nul="$RUN_DIR/.smuggle-files"
@@ -55,7 +55,7 @@ IFS=':' read -r -a roots <<<"$ROOTS"
 for root in "${roots[@]}"; do
   [ -d "$root" ] || continue
   find "$root" -maxdepth 7 \
-      \( -name node_modules -o -name .git -o -name vendor -o -name .pnpm -o -name .venv -o -name cache -o -name Cache \) -prune \
+      \( -name node_modules -o -name .git -o -name vendor -o -name .pnpm -o -name .venv -o -name cache -o -name Cache -o -name .tmp -o -name .trash -o -name brain -o -name extensions -o -name worktrees -o -name worktrees-producer -o -name .system_generated -o -name bundled-marketplaces \) -prune \
       -o -type f \( -name '*.md' -o -name '*.markdown' -o -name '*.txt' \
       -o -name '*.json' -o -name '*.mcp.json' -o -name '*.yaml' -o -name '*.yml' \
       -o -name '*.sh' -o -name '*.py' -o -name '*.js' -o -name '*.ts' \

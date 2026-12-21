@@ -26,11 +26,11 @@ DEFAULT_ROOTS="$HOME/git:$HOME/code:$HOME/Developer:$HOME/src"
 PROJECT_ROOTS="${HONEY_PROJECT_ROOTS:-$DEFAULT_ROOTS}"
 
 emit() {  # STATUS TOTAL BY_SEV FINDINGS NOTE
-  jq -n --arg lens "govulncheck" --arg tv "${GV_VERSION:-unknown}" \
+  printf '%s' "$4" | jq --arg lens "govulncheck" --arg tv "${GV_VERSION:-unknown}" \
     --arg status "$1" --argjson total "$2" --argjson by_sev "$3" \
-    --argjson findings "$4" --arg note "$5" \
+    --arg note "$5" \
     '{lens:$lens,tool_version:$tv,status:$status,findings_total:$total,
-      findings_by_severity:$by_sev,findings:$findings,note:$note}' >"$OUT"
+      findings_by_severity:$by_sev,findings:.,note:$note}' >"$OUT"
 }
 
 if ! command -v govulncheck >/dev/null 2>&1; then
@@ -129,5 +129,7 @@ NOTE="scanned $scanned Go module(s) under $PROJECT_ROOTS; reachable vulns only"
 if [ "$errors" -gt 0 ] && [ "$TOTAL" -eq 0 ]; then emit "scan_error" 0 '{}' '[]' "$NOTE"
 elif [ "$TOTAL" -gt 0 ]; then emit "exposed" "$TOTAL" "$BY_SEV" "$all" "$NOTE"
 else emit "clean" 0 '{}' '[]' "$NOTE"; fi
+rm -f "$work"/*.json
+[ "$errors" -eq 0 ] && rm -rf "$work"
 echo "lens govulncheck: $TOTAL reachable finding(s) across $scanned module(s) -> $OUT"
 exit 0
