@@ -64,6 +64,7 @@ mac_install() {
 PLIST
   plutil -lint "$PLIST" >/dev/null || die "generated plist is invalid"
   launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null   # replace any existing
+  launchctl enable "gui/$(id -u)/$LABEL" 2>/dev/null || true  # clear prior disable
   launchctl bootstrap "gui/$(id -u)" "$PLIST" || die "launchctl bootstrap failed"
   printf 'Installed launchd agent %s — runs daily at %02d:%02d (local).\n' "$LABEL" "$HOUR" "$MIN"
   echo "Run now to test:  launchctl kickstart -k gui/$(id -u)/$LABEL"

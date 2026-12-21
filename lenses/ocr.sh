@@ -21,10 +21,10 @@ HONEY="${HONEY:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 [ -f "$HONEY/lib/load-config.sh" ] && . "$HONEY/lib/load-config.sh"
 
 emit() {  # STATUS TOTAL BY_SEV FINDINGS NOTE
-  jq -n --arg lens "ocr" --arg tv "${OCR_VERSION:-1}" --arg status "$1" --argjson total "$2" \
-    --argjson by_sev "$3" --argjson findings "$4" --arg note "$5" \
+  printf '%s' "$4" | jq --arg lens "ocr" --arg tv "${OCR_VERSION:-1}" --arg status "$1" --argjson total "$2" \
+    --argjson by_sev "$3" --arg note "$5" \
     '{lens:$lens, tool_version:$tv, status:$status, findings_total:$total,
-      findings_by_severity:$by_sev, findings:$findings, note:$note}' >"$OUT"
+      findings_by_severity:$by_sev, findings:., note:$note}' >"$OUT"
 }
 
 if ! command -v tesseract >/dev/null 2>&1; then
