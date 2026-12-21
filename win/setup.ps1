@@ -93,7 +93,7 @@ if ((Get-HoneySetting 'HONEY_SETUP_INSTALL_LENSES' '1') -eq '1') {
     Write-HoneyConsole ""
     Write-HoneyConsole "optional vuln-scanning lenses (Go-based - safe to install now):"
     foreach ($l in @(
-        @('osv-scanner','github.com/google/osv-scanner/cmd/osv-scanner@latest'),
+        @('osv-scanner','github.com/google/osv-scanner/v2/cmd/osv-scanner@latest'),
         @('govulncheck','golang.org/x/vuln/cmd/govulncheck@latest'))) {
         if (Get-Command $l[0] -ErrorAction SilentlyContinue) { Ok "$($l[0]) already installed" }
         else {

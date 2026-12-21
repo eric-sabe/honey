@@ -13,7 +13,7 @@ jobs:
     name: shellcheck + bash syntax
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Install shellcheck
         run: sudo apt-get update && sudo apt-get install -y shellcheck
@@ -21,19 +21,22 @@ jobs:
       - name: bash syntax check (parse every script)
         run: |
           set -e
-          for f in *.sh lib/*.sh lenses/*.sh; do
+          for f in ./*.sh lib/*.sh lenses/*.sh tests/*.sh; do
             echo "bash -n $f"
             bash -n "$f"
           done
 
       - name: shellcheck
-        run: shellcheck *.sh lib/*.sh lenses/*.sh
+        run: shellcheck -x -- ./*.sh lib/*.sh lenses/*.sh tests/*.sh
+
+      - name: unit tests
+        run: bash tests/run-tests.sh
 
   lint-powershell:
     name: PSScriptAnalyzer (Windows variant)
     runs-on: ubuntu-latest   # pwsh + PSScriptAnalyzer are cross-platform
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: PSScriptAnalyzer on win/
         shell: pwsh

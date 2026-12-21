@@ -60,8 +60,8 @@ fi
 # ----------------------------------------------------------------------------
 # Per-run setup.
 # ----------------------------------------------------------------------------
-TS="$(date -u +%Y%m%dT%H%M%SZ)"
-RUN_DIR="$HONEY/runs/$TS"
+TS="${HONEY_RUN_TS:-$(date -u +%Y%m%dT%H%M%SZ)}"
+RUN_DIR="${HONEY_RUN_DIR:-$HONEY/runs/$TS}"
 mkdir -p "$RUN_DIR"
 
 LOG="$RUN_DIR/update.log"

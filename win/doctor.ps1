@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
   honey (Windows): dependency + lens health check. PowerShell port of doctor.sh.
   Exit 0 if ready to scan, 1 otherwise. Optional lenses are informational and
@@ -67,7 +67,7 @@ if (Test-Path $scanRoot) { Ok "scan root exists ($scanRoot)" } else { Bad "scan 
 Write-HoneyConsole ""
 Write-HoneyConsole "optional lenses:"
 $lensTools = [ordered]@{
-    'osv-scanner'  = 'go install github.com/google/osv-scanner/cmd/osv-scanner@latest'
+    'osv-scanner'  = 'go install github.com/google/osv-scanner/v2/cmd/osv-scanner@latest'
     'govulncheck'  = 'go install golang.org/x/vuln/cmd/govulncheck@latest'
     'skillspector' = 'install per https://github.com/NVIDIA/skillspector (Python 3.12+)'
 }

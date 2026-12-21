@@ -64,9 +64,11 @@ for root in "${roots[@]}"; do
   [ -d "$root" ] || continue
   while IFS= read -r gm; do
     moddir="$(dirname "$gm")"
-    if [ -n "$GV_EXCLUDE_RE" ] && printf '%s' "$gm" | grep -Eq "$GV_EXCLUDE_RE"; then continue; fi
+    if [ -n "$GV_EXCLUDE_RE" ] && grep -Eq "$GV_EXCLUDE_RE" <<<"$gm"; then continue; fi
     modules+=("$moddir")
-  done < <(find "$root" -name go.mod -type f 2>/dev/null)
+  done < <(find "$root" \
+    \( -name vendor -o -name node_modules -o -name .git -o -name .pnpm -o -name target \) -prune \
+    -o -name go.mod -type f -print 2>/dev/null)
 done
 
 if [ "${#modules[@]}" -eq 0 ]; then

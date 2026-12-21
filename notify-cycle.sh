@@ -1,114 +1,93 @@
 #!/usr/bin/env bash
 #
-# honey/notify-cycle.sh — scan + native desktop notification.
+# honey/notify-cycle.sh — scan + baseline-aware native desktop notification
+# with optional weekly heartbeat.
 #
-# For people who don't use the Claude/Slack routine. Runs daily-cycle.sh and,
-# when the run needs attention (exposed / incomplete / scan_error), fires a
-# native desktop notification pointing at the run dir. Clean runs are silent.
-#
-# This is the entry point for the local scheduler (see install-schedule.sh).
-# Triage is still manual: open the run dir, or read runs/latest/findings.ndjson.
-#
-# Notifier resolution: terminal-notifier > osascript (macOS) > notify-send
-# (Linux). If none is available it logs and exits without failing the scan.
+# Fires a notification ONLY when the effective verdict AFTER `honey.baseline.json`
+# and `lib/verdict.sh` is non-clean (exposed / incomplete / scan_error), OR on
+# the weekly heartbeat day (default Monday, HONEY_HEARTBEAT_DAY=1) when clean.
 
 set -uo pipefail
 HONEY="${HONEY:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}"
 CYCLE_LOG="$HONEY/cycle.log"
 
-# Load persisted config (non-default paths) for bare-env scheduler/routine runs.
 # shellcheck source=lib/load-config.sh
 . "$HONEY/lib/load-config.sh"
+# shellcheck source=lib/baseline.sh
+. "$HONEY/lib/baseline.sh"
 
-# launchd/cron hand a bare PATH; make the usual tool locations findable.
-export PATH="/opt/homebrew/bin:/usr/local/bin:$HOME/go/bin:/usr/bin:/bin:/usr/sbin:/sbin:$PATH"
+export PATH="/opt/homebrew/bin:/usr/local/bin:$HOME/go/bin:$HOME/.local/bin:$HOME/.cargo/bin:/usr/bin:/bin:/usr/sbin:/sbin:$PATH"
 
 clog() { echo "[$(date -u +%Y-%m-%dT%H:%M:%SZ)] notify: $*" | tee -a "$CYCLE_LOG"; }
 
-# notify TITLE MESSAGE — best-effort, never fails the cycle.
 notify() {
-  local title="$1" msg="$2"
+  local title="$1" msg="$2" sound="${3:-Submarine}"
   if command -v terminal-notifier >/dev/null 2>&1; then
-    terminal-notifier -title "$title" -message "$msg" -sound Submarine >/dev/null 2>&1 || true
+    terminal-notifier -title "$title" -message "$msg" -sound "$sound" >/dev/null 2>&1 || true
   elif command -v osascript >/dev/null 2>&1; then
-    # Escape embedded double quotes for the AppleScript string literals.
     local t=${title//\"/\\\"} m=${msg//\"/\\\"}
-    osascript -e "display notification \"$m\" with title \"$t\" sound name \"Submarine\"" >/dev/null 2>&1 || true
+    osascript -e "display notification \"$m\" with title \"$t\" sound name \"$sound\"" >/dev/null 2>&1 || true
   elif command -v notify-send >/dev/null 2>&1; then
     notify-send "$title" "$msg" >/dev/null 2>&1 || true
   else
     clog "no notifier found (terminal-notifier/osascript/notify-send); message: $title — $msg"
-    return 0
   fi
 }
 
-# Run the scan cycle (data-only core). Exit codes: 0 clean, 1 needs attention,
-# 2 cycle failure (no fresh manifest / stale `latest`). Honor rc=2 directly so
-# we never read a manifest daily-cycle already judged stale — no log-grepping.
 "$HONEY/daily-cycle.sh"
 RC=$?
 
 MANIFEST="$HONEY/latest/manifest.json"
-# Only 0 (clean) and 1 (fresh, needs attention) mean a trustworthy manifest.
-# Anything else — 2 (stale/no manifest), or 126/127/signal if daily-cycle
-# couldn't even run — means do NOT trust `latest`.
 if { [ "$RC" -ne 0 ] && [ "$RC" -ne 1 ]; } || [ ! -f "$MANIFEST" ]; then
-  notify "🐝 Bumblebee scan FAILED" "No fresh results produced — see $CYCLE_LOG"
+  notify "🐝 Honey scan FAILED" "No fresh results produced — see $CYCLE_LOG" "Basso"
   clog "cycle failed / no fresh manifest (daily-cycle rc=$RC)"
   exit 1
 fi
 
-# The bumblebee manifest carries ONLY bumblebee's verdict. The cycle's real
-# verdict is the worst across bumblebee + every active lens — so we must NOT
-# notify off the manifest alone, or a lens-only exposure (clean bumblebee + an
-# exposed osv-scanner/govulncheck/skillspector lens) would silently produce no
-# alert. Recompute worst-wins here across manifest.json + all lens-*.json,
-# mirroring daily-cycle's logic.
-rank() { case "$1" in scan_error) echo 4;; exposed) echo 3;; incomplete) echo 2;; clean|skipped) echo 1;; *) echo 0;; esac; }
+# Effective verdict AFTER suppression baseline + verdict policy (matches
+# daily-cycle.sh and report.sh — prevents alerting on suppressed/below-floor noise).
+EFF="$(baseline_effective_overall "$HONEY/latest")"
+STATUS="$(printf '%s' "$EFF" | awk '{print $1}')"
+COUNTS="$(printf '%s' "$EFF" | cut -d' ' -f2-)"
 
-BB_STATUS="$(jq -r '.status' "$MANIFEST" 2>/dev/null)"
-TOTAL="$(jq -r '.findings_total' "$MANIFEST" 2>/dev/null)"
-STATUS="$BB_STATUS"          # overall verdict, escalated by lenses below
-LENS_HITS=""                 # human list of scanners that flagged something
-[ "$BB_STATUS" = "exposed" ] && LENS_HITS="bumblebee($TOTAL)"
-for lj in "$HONEY"/latest/lens-*.json; do
-  [ -f "$lj" ] || continue
-  ls_status="$(jq -r '.status' "$lj" 2>/dev/null)"
-  ls_name="$(jq -r '.lens' "$lj" 2>/dev/null)"
-  ls_total="$(jq -r '.findings_total' "$lj" 2>/dev/null)"
-  [ "$ls_status" = "skipped" ] && continue
-  [ "$(rank "$ls_status")" -gt "$(rank "$STATUS")" ] && STATUS="$ls_status"
-  if [ "$ls_status" = "exposed" ]; then
-    LENS_HITS="${LENS_HITS:+$LENS_HITS, }$ls_name($ls_total)"
-  fi
-done
-
-# Deterministic analysis (no AI) → saved beside the run and appended to the
-# cycle log, so a scheduled run leaves a full report behind, not just a ping.
 REPORT="$HONEY/latest/report.txt"
+TERM=dumb "$HONEY/report.sh" "$HONEY/latest" >"$REPORT" 2>/dev/null || true
 if [ "$STATUS" != "clean" ]; then
-  TERM=dumb "$HONEY/report.sh" "$HONEY/latest" >"$REPORT" 2>/dev/null || true
   [ -s "$REPORT" ] && { echo "----- report ($STATUS) -----"; cat "$REPORT"; echo "----------------------------"; } >>"$CYCLE_LOG"
 fi
 
 case "$STATUS" in
   clean)
-    clog "clean — no notification"
+    # Optional weekly heartbeat (default Monday = 1) so silence never means a dead scheduler.
+    if [ "${HONEY_WEEKLY_HEARTBEAT:-1}" = "1" ]; then
+      mkdir -p "$HONEY/state"
+      hb_file="$HONEY/state/last-heartbeat"
+      today_dow="$(date +%u)"
+      today_ymd="$(date +%Y-%m-%d)"
+      last_ymd="$(cat "$hb_file" 2>/dev/null || echo "")"
+      if [ "$today_dow" = "${HONEY_HEARTBEAT_DAY:-1}" ] && [ "$last_ymd" != "$today_ymd" ]; then
+        printf '%s\n' "$today_ymd" >"$hb_file"
+        notify "🐝 Honey weekly heartbeat: clean" "0 blocking findings ($COUNTS)" "Pop"
+        clog "sent weekly heartbeat ($today_ymd): clean ($COUNTS)"
+        exit 0
+      fi
+    fi
+    clog "clean ($COUNTS) — no notification"
     ;;
   exposed)
-    notify "🚨 Bumblebee: exposure(s) found" "${LENS_HITS:-matches} — see runs/latest/report.txt"
-    clog "notified: exposed [$LENS_HITS] — report at $REPORT"
+    notify "🚨 Honey: exposure(s) found" "$COUNTS — see runs/latest/report.txt" "Submarine"
+    clog "notified: exposed ($COUNTS) — report at $REPORT"
     ;;
   incomplete)
-    notify "⚠️ Bumblebee scan INCOMPLETE" "Partial coverage — raise BUMBLEBEE_MAX_DURATION"
-    clog "notified: incomplete"
+    notify "⚠️ Honey scan INCOMPLETE" "Partial coverage ($COUNTS) — see runs/latest/report.txt" "Submarine"
+    clog "notified: incomplete ($COUNTS)"
     ;;
   scan_error)
-    notify "🚨 Bumblebee scan ERROR" "See $CYCLE_LOG and runs/latest/"
+    notify "🚨 Honey scan ERROR" "See $CYCLE_LOG and runs/latest/" "Basso"
     clog "notified: scan_error"
     ;;
   *)
-    notify "🐝 Bumblebee: status=$STATUS" "See runs/latest/manifest.json"
+    notify "🐝 Honey: status=$STATUS" "See runs/latest/report.txt" "Submarine"
     clog "notified: unknown status=$STATUS"
     ;;
 esac
