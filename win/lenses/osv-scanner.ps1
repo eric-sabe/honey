@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
   honey lens (Windows): osv-scanner — known vulns in project lockfiles/manifests
   across all ecosystems (npm, NuGet, PyPI, cargo, Go, …) via Google/OSV
@@ -37,8 +37,8 @@ if (-not (Get-Command osv-scanner -ErrorAction SilentlyContinue)) {
 # Optional self-update (default on), non-fatal — mirrors the bash lens.
 if ((Get-HoneySetting 'HONEY_UPDATE_LENSES' '1') -eq '1' -and (Get-Command go -ErrorAction SilentlyContinue)) {
     try {
-        & go install github.com/google/osv-scanner/cmd/osv-scanner@latest 2>$null
-        Write-HoneyConsole "lens osv-scanner: updated to @latest"
+        & go install github.com/google/osv-scanner/v2/cmd/osv-scanner@latest 2>$null
+        Write-HoneyConsole "lens osv-scanner: updated to v2 @latest"
     } catch { Write-HoneyConsole "lens osv-scanner: update skipped/failed — using existing binary" }
 }
 
@@ -75,7 +75,8 @@ if ((Get-HoneySetting 'HONEY_OSV_OFFLINE' '0') -eq '1') {
 # osv-scanner exits non-zero when it finds vulns OR on usage error; judge by
 # whether it produced parseable JSON (mirrors the bash lens).
 $rootArgs = @(); foreach ($r in $roots) { $rootArgs += @('-r', $r) }
-& osv-scanner scan --format json @offline @rootArgs > $raw 2> $errLog
+$scanCmd = if ($osvVersion -match '(^|\s)2\.') { @('scan', 'source') } else { @('scan') }
+& osv-scanner @scanCmd --format json @offline @rootArgs > $raw 2> $errLog
 
 $data = $null
 try { $data = Get-Content -LiteralPath $raw -Raw | ConvertFrom-Json } catch { $data = $null }

@@ -48,7 +48,7 @@ hash_stdin() {
 # --- Discover MCP config files ---------------------------------------------
 # Host configs (override via HONEY_MCP_CONFIGS, colon-separated) + every
 # .mcp.json / mcp.json under the project roots.
-DEFAULT_CONFIGS="$HOME/.claude.json:$HOME/Library/Application Support/Claude/claude_desktop_config.json:$HOME/.config/claude/claude_desktop_config.json:$HOME/.cursor/mcp.json:$HOME/.vscode/mcp.json:$HOME/.codeium/windsurf/mcp_config.json"
+DEFAULT_CONFIGS="$HOME/.claude.json:$HOME/Library/Application Support/Claude/claude_desktop_config.json:$HOME/.config/claude/claude_desktop_config.json:$HOME/.cursor/mcp.json:$HOME/.vscode/mcp.json:$HOME/.codeium/windsurf/mcp_config.json:$HOME/.gemini/antigravity/mcp_config.json:$HOME/.gemini/settings.json"
 CONFIGS="${HONEY_MCP_CONFIGS:-$DEFAULT_CONFIGS}"
 PROJECT_ROOTS="${HONEY_PROJECT_ROOTS:-$HOME/git:$HOME/code:$HOME/Developer:$HOME/src}"
 
@@ -58,8 +58,10 @@ for c in "${carr[@]}"; do [ -f "$c" ] && printf '%s\n' "$c" >>"$configs_file"; d
 IFS=':' read -r -a proots <<<"$PROJECT_ROOTS"
 for root in "${proots[@]}"; do
   [ -d "$root" ] || continue
-  find "$root" -maxdepth 6 \( -name '.mcp.json' -o -name 'mcp.json' \) -type f 2>/dev/null \
-    | grep -vE '/node_modules/|/\.git/|/\.claude/worktrees/' >>"$configs_file" 2>/dev/null || true
+  find "$root" -maxdepth 6 \
+    \( -name node_modules -o -name .git -o -name vendor -o -name .pnpm -o -name .claude -o -name worktrees -o -name worktrees-producer \) -prune \
+    -o \( -name '.mcp.json' -o -name 'mcp.json' \) -type f -print \
+    >>"$configs_file" 2>/dev/null || true
 done
 sort -u "$configs_file" -o "$configs_file"
 
@@ -111,7 +113,7 @@ while IFS=$'\t' read -r cfg name defb64; do
   fi
 
   # Content check (every run): launch command fetches-and-executes remote code.
-  if printf '%s' "$canonical" | grep -qiE '(curl|wget)[^|]*\|[[:space:]]*(sh|bash)|bash[[:space:]]+-c|(^|[^a-z])sh[[:space:]]+-c|[^a-z]eval[^a-z]'; then
+  if grep -qiE '(curl|wget)[^|]*\|[[:space:]]*(sh|bash)|bash[[:space:]]+-c|(^|[^a-z])sh[[:space:]]+-c|[^a-z]eval[^a-z]' <<<"$canonical"; then
     add_finding "medium" "MCP server runs a fetch-and-exec command: $name" "$cfg" "launch command pipes remote content into a shell or uses bash -c/eval — a code-execution vector. Definition: $canonical"
   fi
 

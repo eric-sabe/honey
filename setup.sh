@@ -126,10 +126,10 @@ if [ "${HONEY_SETUP_INSTALL_LENSES:-1}" = "1" ]; then
   echo
   echo "optional vuln-scanning lenses (Go-based — safe to install now):"
   if command -v osv-scanner >/dev/null 2>&1; then
-    ok "osv-scanner already installed"
+    ok "osv-scanner already installed ($(osv-scanner --version 2>/dev/null | head -1))"
   else
-    echo "  installing osv-scanner (multi-ecosystem lockfile vuln scan) ..."
-    if go install github.com/google/osv-scanner/cmd/osv-scanner@latest; then ok "osv-scanner installed"; else bad "osv-scanner install failed (optional — continuing)"; fi
+    echo "  installing osv-scanner v2 (multi-ecosystem lockfile vuln + MAL-* scan) ..."
+    if go install github.com/google/osv-scanner/v2/cmd/osv-scanner@latest; then ok "osv-scanner v2 installed"; else bad "osv-scanner install failed (optional — continuing)"; fi
   fi
   if command -v govulncheck >/dev/null 2>&1; then
     ok "govulncheck already installed"

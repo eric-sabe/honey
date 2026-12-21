@@ -44,17 +44,19 @@ fi
 
 # Same surface as skillspector: agent-skill roots (override via HONEY_SKILL_ROOTS)
 # plus any MCP manifests. Text-ish files only; skip the run/vendor noise.
-DEFAULT_ROOTS="$HOME/.claude/skills:$HOME/.claude/plugins:$HOME/.claude/scheduled-tasks:$HOME/.config/claude/skills"
+DEFAULT_ROOTS="$HOME/.claude/skills:$HOME/.claude/plugins:$HOME/.claude/scheduled-tasks:$HOME/.config/claude/skills:$HOME/.agents:$HOME/.gemini:$HOME/.codex:$HOME/.cursor"
 ROOTS="${HONEY_SKILL_ROOTS:-$DEFAULT_ROOTS}"
-EXCLUDE_RE="${HONEY_SMUGGLE_EXCLUDE:-/node_modules/|/\.git/|/vendor/|/\.pnpm/}"
+EXCLUDE_RE="${HONEY_SMUGGLE_EXCLUDE:-/node_modules/|/\.git/|/vendor/|/\.pnpm/|/builtin/skills/}"
 
-# Collect candidate files (portable; NUL-delimited to survive odd names).
+# Collect candidate files (portable; NUL-delimited; prune heavy dirs early).
 files_nul="$RUN_DIR/.smuggle-files"
 : >"$files_nul"
 IFS=':' read -r -a roots <<<"$ROOTS"
 for root in "${roots[@]}"; do
   [ -d "$root" ] || continue
-  find "$root" -type f \( -name '*.md' -o -name '*.markdown' -o -name '*.txt' \
+  find "$root" -maxdepth 7 \
+      \( -name node_modules -o -name .git -o -name vendor -o -name .pnpm -o -name .venv -o -name cache -o -name Cache \) -prune \
+      -o -type f \( -name '*.md' -o -name '*.markdown' -o -name '*.txt' \
       -o -name '*.json' -o -name '*.mcp.json' -o -name '*.yaml' -o -name '*.yml' \
       -o -name '*.sh' -o -name '*.py' -o -name '*.js' -o -name '*.ts' \
       -o -name '*.html' -o -name 'SKILL.md' \) -print0 2>/dev/null
@@ -72,10 +74,12 @@ fi
 # shellcheck disable=SC2016  # this is a perl program; $vars/$. are perl, not shell
 tsv="$(xargs -0 perl -CSD -ne '
     BEGIN { $re_tag  = qr/[\x{E0000}-\x{E007F}]/;
+            $re_vs   = qr/[\x{E0100}-\x{E01EF}]/;
             $re_bidi = qr/[\x{202A}-\x{202E}\x{2066}-\x{2069}]/;
             $re_zw   = qr/[\x{200B}\x{200C}\x{2060}\x{180E}]/;
             $re_url  = qr/(?:curl|wget|fetch|download|retrieve|read|load|import|include|open)\b[^\n]{0,60}https?:\/\//i; }
     if (/($re_tag)/)  { printf "high\tInvisible Unicode (tag chars)\t%s\t%d\tASCII-smuggling codepoint U+%04X — carries hidden instructions invisible to humans and byte scanners\n", $ARGV, $., ord($1); }
+    if (/($re_vs)/)   { printf "critical\tInvisible Unicode (GlassWorm variation selectors)\t%s\t%d\tVariation Selector Supplement U+%04X — invisible payload smuggling (GlassWorm vector)\n", $ARGV, $., ord($1); }
     if (/($re_bidi)/) { printf "high\tBidirectional override (Trojan Source)\t%s\t%d\tbidi control U+%04X can reorder how text renders vs. is interpreted\n", $ARGV, $., ord($1); }
     if (/($re_zw)/)   { printf "medium\tZero-width character\t%s\t%d\thidden zero-width codepoint U+%04X (possible token smuggling)\n", $ARGV, $., ord($1); }
     if (/$re_url/)    { printf "medium\tRemote include instruction\t%s\t%d\tinstructs the agent to fetch/read a remote URL — content the on-disk scan never sees\n", $ARGV, $.; }

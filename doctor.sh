@@ -41,10 +41,12 @@ if [ -d "$HONEY/lenses" ] && ls "$HONEY"/lenses/*.sh >/dev/null 2>&1; then
         fi ;;
       osv-scanner)
         if command -v osv-scanner >/dev/null 2>&1; then
-          ok "lens $lname active ($(osv-scanner --version 2>/dev/null | head -1))"
+          osv_ver="$(osv-scanner --version 2>/dev/null | head -1)"
+          ok "lens $lname active ($osv_ver)"
+          case "$osv_ver" in *" 1."*) hint "upgrade to v2: go install github.com/google/osv-scanner/v2/cmd/osv-scanner@latest" ;; esac
         else
           bad "lens $lname inactive — osv-scanner not installed (optional)"
-          hint "multi-ecosystem lockfile vuln scanning; install: go install github.com/google/osv-scanner/cmd/osv-scanner@latest"
+          hint "multi-ecosystem lockfile vuln + MAL-* scanning; install: go install github.com/google/osv-scanner/v2/cmd/osv-scanner@latest"
         fi ;;
       govulncheck)
         if command -v govulncheck >/dev/null 2>&1; then
@@ -91,6 +93,35 @@ if [ -d "$HONEY/lenses" ] && ls "$HONEY"/lenses/*.sh >/dev/null 2>&1; then
         else
           bad "lens $lname enabled but garak not installed"
           hint "NVIDIA garak: pip install garak (https://github.com/NVIDIA/garak)"
+        fi ;;
+      persistence-drift)
+        if command -v python3 >/dev/null 2>&1; then
+          ok "lens $lname active (native; LaunchAgents/systemd/cron/shell-rc/git/SSH + Python .pth)"
+        else
+          bad "lens $lname inactive — python3 not found (optional)"
+        fi ;;
+      posture)
+        ok "lens $lname active (native; workstation hardening check)" ;;
+      gitleaks)
+        if command -v gitleaks >/dev/null 2>&1; then
+          ok "lens $lname active (gitleaks $(gitleaks version 2>/dev/null | head -1); dotfiles=${HONEY_GITLEAKS_DOTFILES:-1})"
+        else
+          bad "lens $lname inactive — gitleaks not installed (optional)"
+          hint "redacted secret scan (dotfiles + active repos); install: brew install gitleaks"
+        fi ;;
+      zizmor)
+        if command -v zizmor >/dev/null 2>&1; then
+          ok "lens $lname active ($(zizmor --version 2>/dev/null | head -1))"
+        else
+          bad "lens $lname inactive — zizmor not installed (optional)"
+          hint "GitHub Actions security audit; install: brew install zizmor"
+        fi ;;
+      cargo-audit)
+        if command -v cargo-audit >/dev/null 2>&1; then
+          ok "lens $lname active ($(cargo-audit --version 2>/dev/null | head -1))"
+        else
+          bad "lens $lname inactive — cargo-audit not installed (optional)"
+          hint "Rust Cargo.lock RustSec audit; install: brew install cargo-audit"
         fi ;;
       *)
         if command -v "$lname" >/dev/null 2>&1; then ok "lens $lname active"; else bad "lens $lname inactive (optional tool '$lname' not installed)"; fi ;;

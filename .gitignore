@@ -2,6 +2,10 @@
 runs/
 latest
 
+# Machine-local caches & drift snapshots (KEV index, skillspector cache,
+# persistence-drift snapshot, weekly heartbeat).
+state/
+
 # Logs (contain hostnames and local paths).
 *.log
 cycle.log

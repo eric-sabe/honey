@@ -12,12 +12,17 @@ honey doesn't detect anything itself — it **orchestrates** scanners, each a
 | Lens | Answers | Upstream |
 |---|---|---|
 | **bumblebee** *(core)* | "Do I have a known-compromised package/extension?" | [Perplexity](https://github.com/perplexityai/bumblebee) |
-| osv-scanner | "Do my dependencies have known CVEs?" (all ecosystems) | [Google/OSV](https://github.com/google/osv-scanner) |
+| osv-scanner | "Do my dependencies have `MAL-*` malware, CISA KEV CVEs, or known CVEs?" (all ecosystems) | [Google/OSV v2](https://github.com/google/osv-scanner) |
 | govulncheck | "Do I actually *call* a vulnerable Go function?" | [Go team](https://golang.org/x/vuln) |
-| skillspector | "Is an installed AI agent skill behaving maliciously?" | [NVIDIA](https://github.com/NVIDIA/skillspector) |
-| smuggle | "Is something *hidden* from the scanners — invisible Unicode, a bidi trick, a remote include?" | honey-native |
+| skillspector | "Is an installed AI agent skill (Claude/Gemini/Codex/Cursor/project) malicious?" | [NVIDIA](https://github.com/NVIDIA/skillspector) |
+| smuggle | "Is something *hidden* from scanners — invisible Unicode, GlassWorm selectors, bidi, remote includes?" | honey-native |
 | mcp | "Did an MCP server's definition change since I approved it?" (rug pulls) | honey-native |
+| persistence-drift | "Did a LaunchAgent/systemd/cron/shell-rc/git-hook/SSH/Python `.pth` entry appear or change?" | honey-native |
+| posture | "Are FileVault/SIP/firewall, npm `ignore-scripts`, and SSH key perms hardened?" | honey-native |
 | ocr | "Are there instructions *hidden in an image* bundled with a skill?" | honey-native |
+| gitleaks | "Are hardcoded secrets sitting in my shell dotfiles or active repos?" *(redacted)* | [Gitleaks](https://github.com/gitleaks/gitleaks) |
+| zizmor | "Do my GitHub Actions workflows have injection or unpinned-action flaws?" | [zizmor](https://github.com/zizmorcore/zizmor) |
+| cargo-audit | "Do my Rust `Cargo.lock` files hit RustSec advisories?" | [RustSec](https://github.com/rustsec/rustsec) |
 
 Two further lenses — `mcp-scan` (cloud) and `garak` (live-model probing) — are
 **off by default** and wrap external tools; see [Lenses](#lenses--additional-scanners-optional).
@@ -156,7 +161,10 @@ never leave the machine, and `HONEY_OSV_OFFLINE=1` switches to local DBs.
 | `ocr` | honey-native | **Image-payload / SkillCamo**: OCRs images bundled in skills and flags hidden instructions — the multimodal blind spot text scanners can't see | [tesseract](https://github.com/tesseract-ocr/tesseract) (`brew install tesseract`) |
 | `mcp-scan` | [Invariant / Snyk Agent Scan](https://github.com/snyk/agent-scan) | Hybrid rules+model analysis of MCP servers & skills (tool poisoning/shadowing, toxic flows) — **opt-in; cloud** | `pip install mcp-scan`; enable with `HONEY_ENABLE_MCP_SCAN=1` |
 | `garak` | [NVIDIA garak](https://github.com/NVIDIA/garak) | Probes a **live model** for jailbreaks/injection/leakage — **opt-in; not offline** | `pip install garak`; enable with `HONEY_ENABLE_GARAK=1` + a target |
-| `osv-scanner` | [Google/OSV osv-scanner](https://github.com/google/osv-scanner) | Known vulns in lockfiles/manifests across **all** ecosystems (npm, pypi, cargo, go, …) | `go install github.com/google/osv-scanner/cmd/osv-scanner@latest` |
+| `osv-scanner` | [Google/OSV osv-scanner v2](https://github.com/google/osv-scanner) | OpenSSF `MAL-*` malware, CISA KEV CVEs, and lockfile CVEs across **all** ecosystems | `go install github.com/google/osv-scanner/v2/cmd/osv-scanner@latest` |
+| `gitleaks` | [Gitleaks](https://github.com/gitleaks/gitleaks) | Hardcoded secrets in shell dotfiles & active repo commits *(values redacted)* | `brew install gitleaks` |
+| `zizmor` | [zizmor](https://github.com/zizmorcore/zizmor) | GitHub Actions workflow security & injection audit (offline) | `brew install zizmor` |
+| `cargo-audit` | [RustSec cargo-audit](https://github.com/rustsec/rustsec) | Rust `Cargo.lock` advisories & yanked/unmaintained crates | `brew install cargo-audit` |
 | `govulncheck` | [Go vuln team govulncheck](https://golang.org/x/vuln) | Go vulns that your code **actually calls** (reachability-aware → far less noise) | `go install golang.org/x/vuln/cmd/govulncheck@latest` |
 
 **How they complement each other.** bumblebee matches *known-compromised*
@@ -429,6 +437,12 @@ one-off run. You can also hand-edit `honey.conf` — one `export VAR=…` per li
 | `HONEY_OSV_EXCLUDE_PATHS` | `node_modules`/`vendor`/`.pnpm`/`testdata`/`fixtures`/`.claude/worktrees` (ERE) | osv-scanner: skip findings whose source path matches — keeps the scan on *declared* manifests, not installed/vendored copies. Set empty to scan everything. |
 | `HONEY_OSV_NO_DEDUPE` | `0` | osv-scanner: `1` keeps one finding per path; default collapses identical `package@version`+advisory across paths into one (`+N more`) |
 | `HONEY_SKILLSPECTOR_LLM` | `0` | skillspector: enable its own LLM stage (default static `--no-llm`) |
+| `HONEY_ACTIVE_DAYS` | `90` | repos untouched for >N days are tagged dormant (demoting non-MAL/non-KEV OSV CVEs to `low`; skipping in `gitleaks`/`zizmor`) |
+| `HONEY_GITLEAKS_DOTFILES` | `1` | gitleaks: scan shell dotfiles (`~/.zshrc`, `~/.zprofile`, etc.) by default (`0` to skip) |
+| `HONEY_PARALLEL_JOBS` | `6` | max concurrent lenses in `daily-cycle.sh` |
+| `HONEY_LENS_TIMEOUT` | `300` | per-lens timeout in seconds (timeout → `incomplete`, never false clean) |
+| `HONEY_KEEP_RUNS` | `30` | automatic run retention count (preserves `latest`) |
+| `HONEY_WEEKLY_HEARTBEAT` | `1` | send a calm weekly proof-of-life desktop notification on `HONEY_HEARTBEAT_DAY` (default `1` = Monday) |
 | `HONEY_BASELINE` | `<repo>/honey.baseline.json` | path to the suppression baseline (pin-and-diff); see [Suppression baseline](#suppression-baseline-pin-and-diff) |
 | `HONEY_TRUSTED_PATTERNS` | `claude-plugins-official` | ERE; a finding whose location matches is **first-party** (else third-party). Empty ⇒ nothing trusted. See [Verdict policy](#verdict-policy-provenance--severity-floor) |
 | `HONEY_VERDICT_FLOOR` | `none` | min severity (`none\|low\|medium\|high\|critical`) at which a **third-party** finding escalates OVERALL; below it → non-blocking "review" tier (still reported) |
@@ -517,6 +531,10 @@ no code; each lens is inert unless you install its tool yourself:
   detection in the `osv-scanner` lens.
 - **[govulncheck](https://golang.org/x/vuln)** by the Go Authors (BSD-style)
   — all Go reachability-aware vulnerability detection in the `govulncheck` lens.
+- **[Gitleaks](https://github.com/gitleaks/gitleaks)** (MIT) — secret detection in the `gitleaks` lens.
+- **[zizmor](https://github.com/zizmorcore/zizmor)** (MIT) — GitHub Actions static analysis in the `zizmor` lens.
+- **[RustSec cargo-audit](https://github.com/rustsec/rustsec)** (Apache 2.0 / MIT) — Rust advisory detection in the `cargo-audit` lens.
+- **[CISA Known Exploited Vulnerabilities (KEV) Catalog](https://www.cisa.gov/known-exploited-vulnerabilities-catalog)** (CC0) — exact CVE-ID enrichment in the `osv-scanner` lens.
 
 All detection capability and vulnerability data are the work of these upstream
 projects. See [NOTICE](NOTICE) for full attribution.

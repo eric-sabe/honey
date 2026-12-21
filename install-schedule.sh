@@ -54,7 +54,7 @@ mac_install() {
     <key>RunAtLoad</key><false/>
     <key>EnvironmentVariables</key>
     <dict>
-        <key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:$HOME/go/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+        <key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:$HOME/go/bin:$HOME/.local/bin:$HOME/.cargo/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
         <key>HOME</key><string>$HOME</string>
     </dict>
     <key>StandardOutPath</key><string>$HONEY/schedule.out.log</string>
@@ -101,8 +101,10 @@ cron_uninstall() {
   echo "Removed honey cron job."
 }
 cron_status() {
-  if crontab -l 2>/dev/null | grep -q "$CRON_TAG"; then
-    echo "honey cron job installed:"; crontab -l 2>/dev/null | grep "$CRON_TAG" | sed 's/^/  /'
+  local ct=""
+  ct="$(crontab -l 2>/dev/null || true)"
+  if grep -q "$CRON_TAG" <<<"$ct"; then
+    echo "honey cron job installed:"; grep "$CRON_TAG" <<<"$ct" | sed 's/^/  /'
   else
     echo "no honey cron job installed."
   fi
